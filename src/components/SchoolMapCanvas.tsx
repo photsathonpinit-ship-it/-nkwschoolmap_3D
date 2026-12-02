@@ -39,6 +39,7 @@ export function SchoolMapCanvas({
   const selectedIdRef = useRef(selectedId);
   const editingLabelIdRef = useRef<string | null>(null);
   const [contextLost, setContextLost] = useState(false);
+  const [sceneUnavailable, setSceneUnavailable] = useState(false);
   const [editingLabelId, setEditingLabelId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
 
@@ -57,7 +58,15 @@ export function SchoolMapCanvas({
     const container = mountRef.current;
     if (!container) return;
 
-    const controller = initSchoolScene(container);
+    let controller: SchoolSceneController;
+    try {
+      controller = initSchoolScene(container);
+    } catch (error) {
+      console.error('Could not initialize the 3D school map:', error);
+      container.replaceChildren();
+      setSceneUnavailable(true);
+      return;
+    }
     controllerRef.current = controller;
 
     controller.setOnSelectLocation((id) => {
@@ -139,6 +148,17 @@ export function SchoolMapCanvas({
     }
     setEditingLabelId(null);
   };
+
+  if (sceneUnavailable) {
+    return (
+      <div className="flex h-full items-center justify-center bg-sky-50 px-6 text-center text-slate-900">
+        <div className="max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-sm" role="status">
+          <h2 className="text-base font-semibold">ไม่สามารถเปิดมุมมอง 3 มิติได้</h2>
+          <p className="mt-2 text-sm text-slate-600">เลือกสถานที่จากเมนูอาคารและสถานที่ได้ตามปกติ</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative h-full w-full overflow-hidden">
