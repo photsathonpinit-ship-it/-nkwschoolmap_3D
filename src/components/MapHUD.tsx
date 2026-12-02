@@ -160,6 +160,12 @@ export function MapHUD({
 
   const sliderTrackRef = useRef<HTMLDivElement | null>(null);
   const isDraggingSliderRef = useRef(false);
+  const showOverview = () => {
+    setLeftMenuOpen(false);
+    setMobileMenuOpen(false);
+    setMobileTimeOpen(false);
+    onResetOverview();
+  };
 
   useEffect(() => {
     setTitleDraft(schoolTitle);
@@ -353,13 +359,14 @@ export function MapHUD({
             <div className={`flex shrink-0 items-center gap-1 border-l pl-2 sm:ml-1 sm:gap-1.5 sm:pl-2.5 ${subtleDivider}`}>
               <button
                 type="button"
-                onClick={onResetOverview}
+                onClick={showOverview}
                 className={`flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-none ${
                   isNightUi
                     ? 'bg-slate-800 text-slate-100 hover:bg-slate-700'
                     : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
                 }`}
                 title="กลับสู่มุมมองภาพรวมทั้งหมด"
+                aria-label="ภาพรวม"
               >
                 <Compass className="h-4 w-4 shrink-0" />
                 <span className="hidden md:inline">ภาพรวม</span>
@@ -499,6 +506,18 @@ export function MapHUD({
                       : 'คลิกที่อาคารเพื่อแก้ไข'}
               </span>
             </div>
+          )}
+
+          {!leftMenuOpen && (
+            <button
+              type="button"
+              onClick={() => setLeftMenuOpen(true)}
+              className={`hidden h-9 items-center gap-2 self-start rounded-xl border px-3 text-xs font-semibold shadow-md transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-none md:flex ${surfaceClass}`}
+              title="แสดงเมนูอาคารและสถานที่"
+            >
+              <Building2 className="h-4 w-4 text-emerald-600" />
+              <span>อาคารและสถานที่</span>
+            </button>
           )}
 
           {/* Mobile Quick Controls Row (< md / < sm) */}
@@ -784,18 +803,7 @@ export function MapHUD({
                 })}
               </div>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setLeftMenuOpen(true)}
-              className={`flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-semibold shadow-lg transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-none ${surfaceClass}`}
-              title="แสดงเมนูอาคารและสถานที่"
-            >
-              <Building2 className="h-4 w-4 text-emerald-600" />
-              <span className="whitespace-nowrap">อาคารและสถานที่</span>
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          )}
+          ) : null}
         </aside>
 
         {/* Mobile Drawer Panel (< md) */}
@@ -1302,7 +1310,7 @@ export function MapHUD({
                     ))}
                   <button
                     type="button"
-                    onClick={onResetOverview}
+                    onClick={showOverview}
                     className="flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
                   >
                     <Compass className="h-3.5 w-3.5" />
@@ -1377,7 +1385,7 @@ export function MapHUD({
                 </div>
                 <button
                   type="button"
-                  onClick={onResetOverview}
+                  onClick={showOverview}
                   className="flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
                 >
                   <Compass className="h-3.5 w-3.5" />
@@ -1454,7 +1462,7 @@ export function MapHUD({
             </button>
             <button
               type="button"
-              onClick={onResetOverview}
+              onClick={showOverview}
               className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-none ${
                 isNightUi
                   ? 'bg-slate-800/70 text-emerald-400 hover:bg-slate-700'

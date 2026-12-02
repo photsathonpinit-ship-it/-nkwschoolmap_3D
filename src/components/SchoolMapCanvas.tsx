@@ -73,17 +73,18 @@ export function SchoolMapCanvas({
       onSelectRef.current(id, true);
     });
 
-    controller.setLabelsUpdater((projections: FloatingLabelProjection[]) => {
+    const occupied: number[] = [];
+    controller.setLabelsUpdater((projections: FloatingLabelProjection[], overview) => {
       const visibleMode = showLabelsRef.current;
       const activeId = selectedIdRef.current;
       const editingId = editingLabelIdRef.current;
       const cw = container.clientWidth;
       const ch = container.clientHeight;
+      occupied.length = 0;
 
-      for (let i = 0; i < projections.length; i++) {
-        const p = projections[i];
+      const placeLabel = (p: FloatingLabelProjection) => {
         const el = labelRefs.current[p.id];
-        if (!el) continue;
+        if (!el) return;
 
         const inBounds =
           p.visible &&
@@ -93,18 +94,59 @@ export function SchoolMapCanvas({
           p.y < ch + 30;
 
         if (!visibleMode || !inBounds) {
-          el.style.opacity = '0';
+          el.style.visibility = 'hidden';
           el.style.pointerEvents = 'none';
-          continue;
+          return;
         }
 
         const isActive = activeId === p.id || editingId === p.id;
-        // Scale down distant labels slightly for depth clarity
+        let x = Math.round(p.x);
+        let y = Math.round(p.y);
+        if (overview) {
+          const width = el.offsetWidth;
+          const height = el.offsetHeight;
+          const anchorX = x;
+          const anchorY = y;
+          const centeredX = Math.max(width / 2 + 4, Math.min(cw - width / 2 - 4, anchorX));
+          const place = (center: number, bottom: number) => {
+            const left = center - width / 2 - 3;
+            const right = center + width / 2 + 3;
+            const top = bottom - height;
+            if (left < 1 || right > cw - 1 || top < 4 || bottom > ch - 4) return false;
+            for (let i = 0; i < occupied.length; i += 4) {
+              if (left < occupied[i + 2] && right > occupied[i] && top < occupied[i + 3] && bottom > occupied[i + 1]) {
+                return false;
+              }
+            }
+            x = center;
+            y = bottom;
+            occupied.push(left, top - 2, right, bottom + 2);
+            return true;
+          };
+          if (
+            !place(centeredX, anchorY - 3) &&
+            !place(centeredX, anchorY + height + 6) &&
+            !place(anchorX - width / 2 - 7, anchorY + height / 2) &&
+            !place(anchorX + width / 2 + 7, anchorY + height / 2)
+          ) {
+            el.style.visibility = 'hidden';
+            el.style.pointerEvents = 'none';
+            return;
+          }
+        }
+
         const depthFade = p.distance > 125 ? Math.max(0.45, 1 - (p.distance - 125) / 50) : 1;
-        el.style.opacity = String(isActive ? 1 : depthFade);
+        el.style.visibility = 'visible';
+        el.style.opacity = String(isActive || overview ? 1 : depthFade);
         el.style.pointerEvents = 'auto';
         el.style.zIndex = editingId === p.id ? '30' : isActive ? '25' : String(Math.max(1, Math.round(200 - p.distance)));
-        el.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0) translate(-50%, -100%)`;
+        el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -100%)`;
+      };
+
+      const priority = overview ? projections.find(({ id }) => id === (editingId ?? activeId)) : undefined;
+      if (priority) placeLabel(priority);
+      for (const projection of projections) {
+        if (projection !== priority) placeLabel(projection);
       }
     });
 
@@ -184,6 +226,7 @@ export function SchoolMapCanvas({
               }}
               style={{
                 opacity: 0,
+                visibility: 'hidden',
                 willChange: 'transform, opacity',
               }}
               className="absolute top-0 left-0"

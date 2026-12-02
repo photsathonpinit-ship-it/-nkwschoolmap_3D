@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
-  OVERVIEW_CAMERA,
   SCHOOL_LOCATIONS,
   type BuildingModelType,
   type SchoolLocation,
@@ -36,6 +35,7 @@ import {
 import { createCampusSports } from './campusSports';
 import { createCampusTraffic } from './campusTraffic';
 import { createSceneMaterials } from './materials';
+import { fitCampusOverview } from './overviewCamera';
 
 export interface FloatingLabelProjection {
   id: string;
@@ -57,7 +57,7 @@ export interface SchoolSceneController {
   setGroundPickCallback: (cb: ((pos: [number, number, number]) => void) | null) => void;
   setPanInput: (dx: number, dz: number) => void;
   panStep: (dx: number, dz: number) => void;
-  setLabelsUpdater: (cb: (projections: FloatingLabelProjection[]) => void) => void;
+  setLabelsUpdater: (cb: (projections: FloatingLabelProjection[], isOverview: boolean) => void) => void;
   setOnSelectLocation: (cb: (locationId: string | null) => void) => void;
   dispose: () => void;
 }
@@ -279,25 +279,11 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
   const getResponsiveFov = (aspect: number) =>
     aspect < 1.15 ? THREE.MathUtils.clamp(44 + (1.15 - aspect) * 14, 44, 54) : 44;
 
-  const getResponsiveOverviewPos = (aspect: number, out: THREE.Vector3) => {
-    const scale = aspect < 1.15 ? THREE.MathUtils.clamp(1.12 / Math.max(aspect, 0.48), 1.0, 1.68) : 1.0;
-    const lx = OVERVIEW_CAMERA.lookAt[0];
-    const ly = OVERVIEW_CAMERA.lookAt[1];
-    const lz = OVERVIEW_CAMERA.lookAt[2];
-    out.set(
-      lx + (OVERVIEW_CAMERA.position[0] - lx) * scale,
-      ly + (OVERVIEW_CAMERA.position[1] - ly) * scale,
-      lz + (OVERVIEW_CAMERA.position[2] - lz) * scale
-    );
-    return out;
-  };
-
   const initialAspect = width / height;
   const camera = new THREE.PerspectiveCamera(getResponsiveFov(initialAspect), initialAspect, 0.5, 550);
-  getResponsiveOverviewPos(initialAspect, camera.position);
+  camera.position.set(0, 120, 35);
 
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(...OVERVIEW_CAMERA.lookAt);
   controls.enableDamping = !isSoftwareGl;
   controls.dampingFactor = 0.065;
   controls.enableRotate = true;
@@ -512,6 +498,8 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
     hill.rotation.y = hx * 0.1;
     scene.add(hill);
   });
+
+  const firstCampusObject = scene.children.length;
 
   // --- RIGHT SIDE: BIG TRAPEZOID GRASS FIELD ---
   // Note: Shape2D uses (x, -z) when rotated -PI/2 around X
@@ -1337,6 +1325,11 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
     scene.add(tower);
   });
 
+  const campusBounds = new THREE.Box3().setFromObject(yardMesh);
+  for (const object of scene.children.slice(firstCampusObject)) {
+    campusBounds.expandByObject(object);
+  }
+
   // --- DAY / NIGHT LIGHTING INTERPOLATION ---
   const daySky = new THREE.Color(0x6ac6fa);
   const morningSky = new THREE.Color(0xdbeeff);
@@ -1356,6 +1349,7 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
   let currentTimeNormalized = 0.28; // Default crisp morning/daytime
   let baseStarOpacity = 0;
   let baseWarmStarOpacity = 0;
+  let isOverview = true;
 
   function applyTimeOfDay(t: number) {
     currentTimeNormalized = THREE.MathUtils.clamp(t, 0, 1);
@@ -1379,7 +1373,7 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
 
     skyColor.copy(tempSky);
     (scene.fog as THREE.FogExp2).color.copy(tempSky);
-    (scene.fog as THREE.FogExp2).density = THREE.MathUtils.lerp(0.0019, 0.0021, nightFactor);
+    (scene.fog as THREE.FogExp2).density = THREE.MathUtils.lerp(0.0019, 0.0021, nightFactor) * (isOverview ? 0.4 : 1);
 
     // Sun Arc
     const sunAngle = THREE.MathUtils.lerp(0.24, Math.PI - 0.16, THREE.MathUtils.clamp(currentTimeNormalized / 0.76, 0, 1));
@@ -1389,7 +1383,7 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
       Math.sin(sunAngle) * 86 - (nightFactor * 40),
       -45
     );
-    sunDisc.visible = sunDisc.position.y > -6;
+    sunDisc.visible = !isOverview && sunDisc.position.y > -6;
 
     // Moon & Lunar Halo rise as sun sets
     const moonProgress = THREE.MathUtils.smoothstep(currentTimeNormalized, 0.62, 1.0);
@@ -1399,16 +1393,17 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
       -55
     );
     moonHalo.position.copy(moonDisc.position);
-    moonDisc.visible = nightFactor > 0.1;
-    moonHalo.visible = nightFactor > 0.15;
+    moonDisc.visible = !isOverview && nightFactor > 0.1;
+    moonHalo.visible = !isOverview && nightFactor > 0.15;
     moonHaloMat.opacity = THREE.MathUtils.smoothstep(nightFactor, 0.2, 0.9) * 0.72;
 
     // Stars & Clouds
-    baseStarOpacity = THREE.MathUtils.smoothstep(nightFactor, 0.32, 0.92) * 0.96;
-    baseWarmStarOpacity = THREE.MathUtils.smoothstep(nightFactor, 0.4, 0.95) * 0.92;
+    baseStarOpacity = isOverview ? 0 : THREE.MathUtils.smoothstep(nightFactor, 0.32, 0.92) * 0.96;
+    baseWarmStarOpacity = isOverview ? 0 : THREE.MathUtils.smoothstep(nightFactor, 0.4, 0.95) * 0.92;
     starMat.opacity = baseStarOpacity;
     warmStarMat.opacity = baseWarmStarOpacity;
     cloudMat.color.copy(tempSky).lerp(new THREE.Color(0xffffff), 0.74 - nightFactor * 0.32);
+    cloudGroup.visible = !isOverview;
 
     // Directional Sun/Moon Light (bright radiant moonlit clarity at night)
     if (nightFactor < 0.75) {
@@ -1767,12 +1762,50 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
         overrideModelsByLoc.delete(locId);
       }
     }
+
+    if (isOverview) fitOverview(!isTransitioning);
   }
 
   // --- CAMERA FOCUS TRANSITIONS & INTERACTION ---
   let isTransitioning = false;
-  const targetCamPos = getResponsiveOverviewPos(initialAspect, new THREE.Vector3());
-  const targetLookAt = new THREE.Vector3(...OVERVIEW_CAMERA.lookAt);
+  const targetCamPos = new THREE.Vector3();
+  const targetLookAt = new THREE.Vector3();
+  const overviewBounds = new THREE.Box3();
+  const overviewSize = new THREE.Vector3();
+
+  function fitOverview(snap: boolean) {
+    overviewBounds.copy(campusBounds);
+    for (const anchor of labelAnchors) overviewBounds.expandByPoint(anchor);
+    for (const objects of defaultBuildingObjectsByLoc.values()) {
+      for (const object of objects) {
+        if (object.visible) overviewBounds.expandByObject(object);
+      }
+    }
+    overviewBounds.expandByObject(overrideModelsGroup);
+    const distance = fitCampusOverview(
+      overviewBounds,
+      Math.max(container.clientWidth, 1),
+      Math.max(container.clientHeight, 1),
+      camera.fov,
+      targetCamPos,
+      targetLookAt,
+    );
+    controls.maxDistance = Math.max(210, distance * 1.12);
+    camera.far = Math.max(550, controls.maxDistance + overviewBounds.getSize(overviewSize).length());
+    camera.updateProjectionMatrix();
+    if (snap) {
+      camera.position.copy(targetCamPos);
+      controls.target.copy(targetLookAt);
+      controls.update();
+    }
+  }
+  fitOverview(true);
+
+  function setOverviewMode(next: boolean) {
+    if (isOverview === next) return;
+    isOverview = next;
+    applyTimeOfDay(currentTimeNormalized);
+  }
 
   // Cancel camera glide immediately when user interacts manually
   const onControlsStart = () => {
@@ -1783,6 +1816,7 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
   function focusLocation(locationId: string) {
     const loc = activeLocations.find((l) => l.id === locationId);
     if (!loc) return;
+    setOverviewMode(false);
     targetLookAt.set(...loc.lookAt);
     targetCamPos.set(...loc.cameraPos);
     if (camera.aspect < 0.95) {
@@ -1793,8 +1827,8 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
   }
 
   function resetOverview() {
-    getResponsiveOverviewPos(camera.aspect, targetCamPos);
-    targetLookAt.set(...OVERVIEW_CAMERA.lookAt);
+    setOverviewMode(true);
+    fitOverview(false);
     isTransitioning = true;
   }
 
@@ -1882,6 +1916,7 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
   function applyCameraPan(rightAmount: number, forwardAmount: number) {
     if (rightAmount === 0 && forwardAmount === 0) return;
     isTransitioning = false;
+    setOverviewMode(false);
     camera.getWorldDirection(_panForward);
     _panForward.y = 0;
     if (_panForward.lengthSq() < 1e-6) {
@@ -1918,7 +1953,7 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
     applyCameraPan(dx * stepSize, dz * stepSize);
   }
 
-  let labelsUpdaterCb: ((projections: FloatingLabelProjection[]) => void) | null = null;
+  let labelsUpdaterCb: ((projections: FloatingLabelProjection[], overview: boolean) => void) | null = null;
 
   // --- RESIZE HANDLER (Container ResizeObserver + window resize for all devices) ---
   const onResize = () => {
@@ -1928,6 +1963,7 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
     camera.aspect = nextAspect;
     camera.fov = getResponsiveFov(nextAspect);
     camera.updateProjectionMatrix();
+    if (isOverview) fitOverview(!isTransitioning);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h);
   };
@@ -2033,11 +2069,19 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
         camera.position.distanceTo(targetCamPos) < 0.2 &&
         controls.target.distanceTo(targetLookAt) < 0.15
       ) {
+        camera.position.copy(targetCamPos);
+        controls.target.copy(targetLookAt);
         isTransitioning = false;
       }
     }
 
     controls.update();
+    if (isOverview && !isTransitioning && (
+      camera.position.distanceToSquared(targetCamPos) > 0.04 ||
+      controls.target.distanceToSquared(targetLookAt) > 0.04
+    )) {
+      setOverviewMode(false);
+    }
 
     // Update 2D screen projections for floating Thai labels (zero allocations)
     if (labelsUpdaterCb) {
@@ -2055,7 +2099,7 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
         out.y = ((-_proj.y + 1) * 0.5) * ch;
         out.distance = dist;
       }
-      labelsUpdaterCb(projectionsBuffer);
+      labelsUpdaterCb(projectionsBuffer, isOverview);
     }
 
     renderer.render(scene, camera);

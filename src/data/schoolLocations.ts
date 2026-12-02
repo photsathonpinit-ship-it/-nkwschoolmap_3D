@@ -36,11 +36,6 @@ export interface SchoolLocation {
   isCustom?: boolean;
 }
 
-export const OVERVIEW_CAMERA: { position: MapVector; lookAt: MapVector } = {
-  position: [78, 111, 120],
-  lookAt: [0, 0, 3],
-};
-
 type LocationSeed = Omit<SchoolLocation, 'description' | 'cameraPos' | 'lookAt'>;
 
 // Keep built-in IDs and positions aligned with the tagged objects in schoolScene.ts.
