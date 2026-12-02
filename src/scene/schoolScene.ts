@@ -33,6 +33,8 @@ import {
   tagLocation,
   type TreePlacement,
 } from './builders';
+import { createCampusSports } from './campusSports';
+import { createCampusTraffic } from './campusTraffic';
 import { createSceneMaterials } from './materials';
 
 export interface FloatingLabelProjection {
@@ -708,12 +710,14 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
     pathCurbMat
   );
 
+  const perimeterJunctions = [
+    { x: -52.5, z: -37.5 },
+    { x: 54.76, z: -37.5 },
+    { x: 44.56, z: 42.0 },
+    { x: -59.29, z: 42.0 },
+  ];
   const outerExclusions: RoadJunctionExclusion[] = [
-    // Four perimeter road crossings
-    { x: -52.5, z: -37.5, r: 3.4 },
-    { x: 54.76, z: -37.5, r: 3.4 },
-    { x: -59.29, z: 42.0, r: 3.4 },
-    { x: 44.56, z: 42.0, r: 3.4 },
+    ...perimeterJunctions.map((junction) => ({ ...junction, r: 3.4 })),
     // East neighborhood branch road junction
     { x: 48.0, z: 36.5, r: 2.3 },
     // Campus driveway openings on outer curbs
@@ -770,11 +774,15 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
   );
 
   // Zebra Crosswalks at key school entrances & crossings
-  scene.add(
-    createCrosswalk(8.6, 0.025, 42, Math.PI / 2, 4.6, roadEdgeWhiteMat, disposables),
-    createCrosswalk(-21.0, 0.025, -37.5, Math.PI / 2, 4.6, roadEdgeWhiteMat, disposables),
-    createCrosswalk(49.5, 0.025, 3.0, 0.13, 4.8, roadEdgeWhiteMat, disposables)
-  );
+  const crossings = [
+    { x: 8.6, z: 42, rotation: Math.PI / 2, width: 4.6 },
+    { x: -21.0, z: -37.5, rotation: Math.PI / 2, width: 4.6 },
+    { x: 49.5, z: 3.0, rotation: 0.13, width: 4.8 },
+  ];
+  scene.add(...crossings.map(({ x, z, rotation, width }) =>
+    createCrosswalk(x, 0.025, z, rotation, width, roadEdgeWhiteMat, disposables),
+  ));
+  const traffic = createCampusTraffic(scene, perimeterJunctions, crossings, disposables);
 
   // Internal Campus Paved Roads (Connected Loop with Crisp Curbs & White Lane Markings)
   scene.add(
@@ -1175,6 +1183,7 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
   petanqueCourt.position.set(-14.6, 0, 23.4);
   petanqueCourt.rotation.y = 0;
   scene.add(petanqueCourt);
+  const animateSports = createCampusSports(scene, petanqueCourt, vNetGroup, disposables);
 
   // --- NEIGHBORHOOD HOUSES ACROSS EASTERN ROAD ---
   const houseSpecs: [number, number, number, number, number, number][] = [
@@ -1424,6 +1433,7 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
 
     // Building Windows, Streetlamps, Halos, Stadium Floodlights & PointLights
     const lampFactor = THREE.MathUtils.smoothstep(currentTimeNormalized, 0.52, 0.76);
+    traffic.setNightLighting(lampFactor);
     palette.windowDayNightMat.emissiveIntensity = lampFactor * 3.1;
     palette.houseWindowMat.emissiveIntensity = lampFactor * 2.8;
     palette.lampBulbMat.emissiveIntensity = 0.1 + lampFactor * 4.4;
@@ -1965,6 +1975,8 @@ export function initSchoolScene(container: HTMLElement): SchoolSceneController {
     if (disposed) return;
     const delta = Math.min(clock.getDelta(), 0.05);
     const elapsed = clock.getElapsedTime();
+    animateSports(elapsed);
+    traffic.update(elapsed);
 
     // Gentle school pin & custom pins bobbing & slow spin
     const pinBody = schoolPin.userData.pinBody as THREE.Group | undefined;
